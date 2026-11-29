@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoL Web Login — Realm of Legends</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  h1 { font-size: 1.4rem; }
+  .card { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+  button { padding: .6rem 1rem; font-size: 1rem; cursor: pointer; margin-right: .5rem; }
+  button:disabled { opacity: .5; cursor: default; }
+  code, .mono { font-family: ui-monospace, monospace; word-break: break-all; }
+  .warn { background: #fff8e1; border: 1px solid #e6c200; padding: .6rem; border-radius: 6px; }
+  .ok { background: #e8f5e9; border: 1px solid #4caf50; padding: .6rem; border-radius: 6px; }
+  .err { background: #fdecea; border: 1px solid #e57373; padding: .6rem; border-radius: 6px; }
+  #status { white-space: pre-wrap; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<h1>Realm of Legends — Đăng nhập web</h1>
+<p>Trang này mô phỏng đúng luồng đăng nhập Google của app Android: sinh ticket,
+mở link đăng nhập, rồi gọi claim để lấy tài khoản + mật khẩu game. Mọi thứ chạy
+trên máy bạn, không gửi đi đâu khác ngoài chính server realmoflegends.app.</p>
+
+<div class="card">
+  <h2>Bước 1 — Ticket</h2>
+  <p>Ticket: <span class="mono" id="ticket">(chưa tạo)</span></p>
+  <button id="btnNewTicket">Tạo ticket mới</button>
+  <p><small>Ticket là 32 byte ngẫu nhiên → Base64URL 43 ký tự, đúng định dạng app
+  dùng. Mỗi lần đăng nhập dùng 1 ticket mới.</small></p>
+</div>
+
+<div class="card">
+  <h2>Bước 2 — Đăng nhập Google</h2>
+  <button id="btnSignIn" disabled>Mở đăng nhập Google</button>
+  <p><small>Mở link đăng nhập trong cửa sổ mới. Bạn đăng nhập Google trong cửa sổ đó.
+  Xong thì đóng cửa sổ đó lại (trình duyệt sẽ thử mở link game rồi báo lỗi — cứ kệ,
+  không cần làm gì thêm).</small></p>
+</div>
+
+<div class="card">
+  <h2>Bước 3 — Lấy mật khẩu game (claim)</h2>
+  <button id="btnClaim" disabled>Tôi đã đăng nhập xong — lấy mật khẩu</button>
+  <p><small>Chỉ bấm sau khi đã đăng nhập Google xong ở bước 2. Nếu server báo ticket
+  chưa sẵn sàng thì chờ vài giây rồi bấm lại.</small></p>
+  <div id="status"></div>
+  <div id="result" class="hidden">
+    <p class="ok">Lấy được tài khoản game:</p>
+    <p>Tài khoản: <b class="mono" id="acc"></b></p>
+    <p>Mật khẩu game: <b class="mono" id="pw"></b>
+      <button id="btnCopyPw">Sao chép mật khẩu</button></p>
+    <p class="warn">Mật khẩu game chỉ hiện ở đây. Lưu lại ngay, đừng gửi lung tung.
+    Dùng nó để đăng nhập game (client web / probe login đều dùng tài khoản + mật khẩu này).</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Nếu trình duyệt chặn gọi claim (CORS)</h2>
+  <p>Nếu bước 3 báo lỗi mạng/CORS thì copy ticket ở bước 1 gửi cho Muse — Muse sẽ
+  gọi claim từ VPS thay bạn (cùng ticket đó).</p>
+</div>
+
+<script>
+"use strict";
+// Edge token: hằng số public trong APK (assets/keys/edge.txt), không phải bí mật của user.
+const EDGE = "123d92baaca193f74befce3e6b1e99cedeb30c33f80bcbd2";
+const AUTH_ROOT = "https://www.realmoflegends.app";
+
+const $ = (id) => document.getElementById(id);
+const statusEl = $("status");
+
+function newTicket() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let bin = "";
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return b64; // 43 ký tự
+}
+
+let ticket = localStorage.getItem("rol.ticket") || "";
+function showTicket() {
+  $("ticket").textContent = ticket || "(chưa tạo)";
+  $("btnSignIn").disabled = !ticket;
+  $("btnClaim").disabled = !ticket;
+}
+function makeTicket() {
+  ticket = newTicket();
+  localStorage.setItem("rol.ticket", ticket);
+  $("result").classList.add("hidden");
+  statusEl.textContent = "";
+  showTicket();
+}
+$("btnNewTicket").onclick = makeTicket;
+if (!ticket) makeTicket(); else showTicket();
+
+$("btnSignIn").onclick = () => {
+  const url = AUTH_ROOT + "/auth/mobile/google?ticket=" + encodeURIComponent(ticket)
+    + "&return=" + encodeURIComponent("realmoflegends://auth");
+  window.open(url, "rol-signin", "width=600,height=700");
+  statusEl.textContent = "Đã mở cửa sổ đăng nhập. Đăng nhập Google xong thì đóng cửa sổ đó rồi bấm nút ở bước 3.";
+};
+
+$("btnClaim").onclick = async () => {
+  statusEl.textContent = "Đang gọi claim...";
+  try {
+    const res = await fetch(AUTH_ROOT + "/api/auth/claim", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "X-RoL-Edge": EDGE
+      },
+      body: JSON.stringify({ ticket })
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) { /* không phải JSON */ }
+    if (!res.ok || !data || !data.account || !data.password) {
+      statusEl.innerHTML = "";
+      const div = document.createElement("div");
+      div.className = "err";
+      div.textContent = "Claim chưa thành công (HTTP " + res.status + "): " + text.slice(0, 300)
+        + "\nNếu bạn chưa đăng nhập Google xong thì chờ vài giây rồi bấm lại.";
+      statusEl.appendChild(div);
+      return;
+    }
+    $("acc").textContent = data.account;
+    $("pw").textContent = data.password;
+    $("result").classList.remove("hidden");
+    statusEl.textContent = "Claim thành công.";
+  } catch (err) {
+    statusEl.innerHTML = "";
+    const div = document.createElement("div");
+    div.className = "err";
+    div.textContent = "Lỗi gọi claim (có thể do CORS/trình duyệt chặn): " + err.message
+      + "\nCopy ticket ở bước 1 gửi cho Muse để claim từ VPS.";
+    statusEl.appendChild(div);
+  }
+};
+
+$("btnCopyPw").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("pw").textContent);
+    $("btnCopyPw").textContent = "Đã sao chép";
+  } catch (e) {
+    $("btnCopyPw").textContent = "Copy tay giúp mình nhé";
+  }
+};
+</script>
+</body>
+</html>
