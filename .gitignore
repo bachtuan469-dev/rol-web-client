@@ -1,0 +1,15 @@
+# Node / build
+node_modules/
+dist/
+build/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local run artifacts (never commit game credentials)
+.env
+*.local
