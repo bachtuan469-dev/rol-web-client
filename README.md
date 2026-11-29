@@ -19,8 +19,13 @@ protocol của APK (không dùng code/binary của app).
 
 ## Trang login — `index.html`
 
-Mở file này bằng trình duyệt trên máy bạn (kéo thả vào Chrome hoặc chạy
-`python3 -m http.server` trong thư mục này rồi mở `http://localhost:8000/`):
+Mở file này bằng trình duyệt trên máy bạn — cách dễ nhất là kéo thả
+`index.html` vào Chrome, hoặc chạy lệnh sau trong thư mục này rồi mở
+`http://localhost:8000/`:
+
+```
+npx --yes serve -l 8000
+```
 
 1. Trang tự sinh ticket (lưu `localStorage`, mỗi phiên 1 ticket mới).
 2. Bấm **Mở đăng nhập Google** → đăng nhập Google trong cửa sổ mới.
